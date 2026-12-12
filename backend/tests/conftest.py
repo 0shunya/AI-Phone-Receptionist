@@ -11,7 +11,8 @@ os.environ.update({
     "DATABASE_URL": TEST_DB,
     "GEMINI_API_KEY": "",
     "AGENT_BRAIN": "rules",
-    "DEMO_ACCESS_CODE": "",
+    "GOOGLE_CLIENT_ID": "",
+    "SESSION_SECRET": "test-secret",
     "DAILY_MODEL_CALL_LIMIT": "1000",
     "MIN_NOTICE_MINUTES": "60",
 })

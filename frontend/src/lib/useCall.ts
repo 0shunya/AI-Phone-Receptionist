@@ -57,7 +57,7 @@ export function isEcho(heard: string, speaking: string): boolean {
 /** The server accepts and then closes with these codes, so the reason survives a cross-origin connection. */
 export function closeMessage(code: number): string | null {
   switch (code) {
-    case 4401: return "The access code was not accepted. Reload the page and enter it again.";
+    case 4401: return "Your sign-in has expired. Reload the page and sign in again.";
     case 4403: return "This site is not allowed to open the call stream (the API's FRONTEND_ORIGIN does not list it).";
     case 4404: return "This call no longer exists. Start a new one.";
     case 1006: return "The call connection dropped. Check your connection and start a new call.";

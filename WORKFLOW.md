@@ -235,8 +235,9 @@ tools, model calls, p50/p95), `Inbox.tsx` (handoff queue with claim/resolve, SMS
 | `GET /calls/:id` | `GET /api/calls/{id}`: transcript, tool calls, model calls, bookings, latency | `api/routes.py` |
 | (additions) | `POST /api/calls/{id}/turns` (text turn), `/end`, `GET /api/calls`, `/api/handoffs`, `PATCH /api/calls/{id}/handoff`, `/api/sms`, `/api/metrics`, `/api/services`, `/api/staff`, `/api/health` | `api/routes.py` |
 
-Errors always use `{"error": {"code", "message", "details"}}` (`api/errors.py`). `DEMO_ACCESS_CODE` protects every
-endpoint except health (header `X-Access-Code`, or `?code=` on the WebSocket).
+Errors always use `{"error": {"code", "message", "details"}}` (`api/errors.py`). When `GOOGLE_CLIENT_ID` is set, every
+endpoint except health and `POST /api/auth/google` needs a Google sign-in: `app/auth.py` verifies the Google ID token
+once and issues a 7-day signed session token, sent as `Authorization: Bearer` (or `?token=` on the WebSocket).
 
 ## Data model
 

@@ -26,8 +26,10 @@ services:
         value: "15"  # model calls (not phone calls) per rolling 24 h; see DEPLOYMENT.md
       - key: FRONTEND_ORIGIN
         sync: false
-      - key: DEMO_ACCESS_CODE
+      - key: GOOGLE_CLIENT_ID
         sync: false
+      - key: SESSION_SECRET
+        generateValue: true
       - key: CALLS_PER_HOUR_PER_CLIENT
         value: "10"
       - key: TURNS_PER_MINUTE_PER_CALL

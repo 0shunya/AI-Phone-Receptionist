@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Menu, MessageSquareText, Phone, PhoneForwarded, ScrollText, X } from "lucide-react";
+import { CalendarDays, LogOut, Menu, MessageSquareText, Phone, PhoneForwarded, ScrollText, X } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
-import { api } from "../lib/api";
+import { api, getSession, setSession } from "../lib/api";
 import { cx } from "./ui";
 
 const NAV = [
@@ -18,6 +18,24 @@ function Brand() {
     <div className="flex items-center gap-2 px-1">
       <img src="/favicon.svg" alt="" className="size-6" />
       <span className="font-semibold tracking-tight">Phone Receptionist</span>
+    </div>
+  );
+}
+
+function Account() {
+  const session = getSession();
+  if (!session) return null;
+  function signOut() {
+    setSession(null);
+    window.location.reload();
+  }
+  return (
+    <div className="flex items-center gap-2 px-1 text-xs text-ink-2">
+      {session.user.picture && <img src={session.user.picture} alt="" className="size-6 rounded-full" referrerPolicy="no-referrer" />}
+      <span className="min-w-0 flex-1 truncate" title={session.user.email}>{session.user.email}</span>
+      <button onClick={signOut} className="rounded-md p-1.5 hover:bg-sunken hover:text-ink" aria-label="Sign out" title="Sign out">
+        <LogOut className="size-4" />
+      </button>
     </div>
   );
 }
@@ -69,7 +87,7 @@ export default function Layout() {
       <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-r border-line bg-surface px-3 py-4 lg:flex">
         <Brand />
         <NavItems />
-        <div className="mt-auto"><SystemStatus /></div>
+        <div className="mt-auto flex flex-col gap-3"><Account /><SystemStatus /></div>
       </aside>
 
       <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
@@ -87,7 +105,7 @@ export default function Layout() {
               <button onClick={() => setOpen(false)} className="rounded-md p-1.5 text-ink-2 hover:bg-sunken" aria-label="Close menu"><X className="size-5" /></button>
             </div>
             <NavItems onNavigate={() => setOpen(false)} />
-            <div className="mt-auto"><SystemStatus /></div>
+            <div className="mt-auto flex flex-col gap-3"><Account /><SystemStatus /></div>
           </div>
         </div>
       )}

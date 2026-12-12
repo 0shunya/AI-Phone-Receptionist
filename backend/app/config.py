@@ -44,9 +44,11 @@ class Settings(BaseSettings):
     max_failed_turns: int = Field(default=2, ge=1, le=5)
     currency_word: str = "rupees"
 
-    # Browser access
+    # Browser access. Google sign-in is required when GOOGLE_CLIENT_ID is set.
     frontend_origin: str = "http://localhost:5174"
-    demo_access_code: str | None = None
+    google_client_id: str | None = None
+    session_secret: str | None = None
+    session_days: int = Field(default=7, ge=1, le=90)
     turns_per_minute_per_call: int = Field(default=20, ge=1)
     calls_per_hour_per_client: int = Field(default=30, ge=1)
 

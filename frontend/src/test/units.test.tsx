@@ -57,7 +57,7 @@ describe("call widgets", () => {
 
 describe("stream close codes", () => {
   it("explains server refusals and stays quiet on a normal close", () => {
-    expect(closeMessage(4401)).toMatch(/access code/);
+    expect(closeMessage(4401)).toMatch(/sign in/);
     expect(closeMessage(4403)).toMatch(/FRONTEND_ORIGIN/);
     expect(closeMessage(4404)).toMatch(/no longer exists/);
     expect(closeMessage(1000)).toBeNull();

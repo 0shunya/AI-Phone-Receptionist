@@ -1,4 +1,4 @@
-"""HTTP and WebSocket API: the roadmap's surface, the error envelope, access code, and the voice stream."""
+"""HTTP and WebSocket API: the roadmap's surface, the error envelope, Google sign-in, and the voice stream."""
 
 from datetime import datetime
 
@@ -123,23 +123,46 @@ def test_voice_stream_rejects_unknown_call(client):
     assert closed.value.code == 4404   # accepted then closed, so the browser can read the code
 
 
-def test_access_code_guards_api_and_stream(client, settings_override):
+GOOGLE_USER = {"sub": "1234", "email": "owner@example.com", "name": "Owner", "picture": None}
+
+
+def test_google_sign_in_guards_api_and_stream(client, settings_override, monkeypatch):
+    from app import auth
+    from app.api import routes
     from app.main import create_app
     from fastapi.testclient import TestClient
-    settings_override(demo_access_code="letmein")
+    settings_override(google_client_id="client.apps.googleusercontent.com")
+    monkeypatch.setattr(routes, "verify_google_credential", lambda credential: dict(GOOGLE_USER))
     with TestClient(create_app()) as guarded:
-        assert guarded.get("/api/health").status_code == 200
-        assert guarded.get("/api/calls").json()["error"]["code"] == "access_code_required"
-        assert guarded.get("/api/calls", headers={"X-Access-Code": "letmein"}).status_code == 200
-        cid = guarded.post("/api/voice/incoming", json={}, headers={"X-Access-Code": "letmein"}).json()["call_id"]
+        health = guarded.get("/api/health").json()
+        assert health["sign_in_required"] and health["google_client_id"] == "client.apps.googleusercontent.com"
+        assert guarded.get("/api/calls").json()["error"]["code"] == "sign_in_required"
+        token = guarded.post("/api/auth/google", json={"credential": "x" * 40}).json()["token"]
+        bearer = {"Authorization": f"Bearer {token}"}
+        assert guarded.get("/api/calls", headers=bearer).status_code == 200
+        cid = guarded.post("/api/voice/incoming", json={}, headers=bearer).json()["call_id"]
         from starlette.websockets import WebSocketDisconnect
         with pytest.raises(WebSocketDisconnect) as closed:
-            with guarded.websocket_connect(f"/api/voice/stream?call_id={cid}") as ws:
+            with guarded.websocket_connect(f"/api/voice/stream?call_id={cid}&token=forged.token") as ws:
                 ws.receive_json()
         assert closed.value.code == 4401
-        with guarded.websocket_connect(f"/api/voice/stream?call_id={cid}&code=letmein") as ws:
+        with guarded.websocket_connect(f"/api/voice/stream?call_id={cid}&token={token}") as ws:
             ws.send_json({"type": "hangup"})
             assert ws.receive_json()["type"] == "ended"
+    assert auth.read_session(token)["email"] == "owner@example.com"
+
+
+def test_failed_google_sign_in_is_a_readable_401(client, settings_override, monkeypatch):
+    from app.api import routes
+    from app.auth import AuthError
+
+    def reject(credential):
+        raise AuthError("Google did not accept that sign-in. Try again.")
+
+    settings_override(google_client_id="client.apps.googleusercontent.com")
+    monkeypatch.setattr(routes, "verify_google_credential", reject)
+    res = client.post("/api/auth/google", json={"credential": "x" * 40})
+    assert res.status_code == 401 and res.json()["error"]["code"] == "sign_in_failed"
 
 
 def test_call_rate_limit(client):
@@ -180,20 +203,22 @@ def test_voice_stream_refuses_foreign_origins(client):
         assert ws.receive_json()["type"] == "ended"
 
 
-def test_access_code_401_still_carries_cors_headers(client, settings_override):
+def test_sign_in_401_still_carries_cors_headers(client, settings_override):
     """Cross-origin, a 401 without Access-Control-Allow-Origin looks like a network error to the browser, and the
-    access-code screen never shows (a production bug in Build 02). CORS must wrap the access-code gate."""
+    sign-in screen never shows (a production bug in Build 02). CORS must wrap the sign-in gate."""
     from fastapi.testclient import TestClient
 
+    from app import auth
     from app.main import create_app
     origin = "https://receptionist.example.app"
-    settings_override(demo_access_code="letmein", frontend_origin=origin)
+    settings_override(google_client_id="client.apps.googleusercontent.com", frontend_origin=origin)
+    token = auth.issue_session(GOOGLE_USER)
     with TestClient(create_app()) as guarded:
         denied = guarded.get("/api/calls", headers={"Origin": origin})
-        assert denied.status_code == 401 and denied.json()["error"]["code"] == "access_code_required"
+        assert denied.status_code == 401 and denied.json()["error"]["code"] == "sign_in_required"
         assert denied.headers.get("access-control-allow-origin") == origin
         preflight = guarded.options("/api/calls", headers={"Origin": origin, "Access-Control-Request-Method": "GET",
-                                                           "Access-Control-Request-Headers": "x-access-code"})
+                                                           "Access-Control-Request-Headers": "authorization"})
         assert preflight.status_code == 200 and preflight.headers.get("access-control-allow-origin") == origin
-        ok = guarded.get("/api/calls", headers={"Origin": origin, "X-Access-Code": "letmein"})
+        ok = guarded.get("/api/calls", headers={"Origin": origin, "Authorization": f"Bearer {token}"})
         assert ok.status_code == 200 and ok.headers.get("access-control-allow-origin") == origin

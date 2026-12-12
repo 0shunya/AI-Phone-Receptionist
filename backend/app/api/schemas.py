@@ -12,6 +12,10 @@ class _In(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class GoogleSignIn(_In):
+    credential: str = Field(min_length=20, max_length=8192)
+
+
 class IncomingCall(_In):
     caller_phone: str | None = Field(default=None, max_length=20)
     channel: Literal["browser", "text"] = "browser"

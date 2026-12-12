@@ -7,7 +7,7 @@ import type {
  * In production set VITE_API_BASE_URL to the deployed API origin. The Gemini key lives on the server only.
  */
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-const ACCESS_KEY = "phone-receptionist.access-code";
+const SESSION_KEY = "phone-receptionist.session";
 
 export class ApiError extends Error {
   status: number;
@@ -22,27 +22,40 @@ export class ApiError extends Error {
   }
 }
 
-export function getAccessCode(): string | null {
+export interface SessionUser {
+  sub: string;
+  email: string;
+  name: string;
+  picture: string | null;
+}
+
+export interface Session {
+  token: string;
+  user: SessionUser;
+}
+
+export function getSession(): Session | null {
   try {
-    return localStorage.getItem(ACCESS_KEY);
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as Session) : null;
   } catch {
     return null;
   }
 }
 
-export function setAccessCode(code: string | null) {
+export function setSession(session: Session | null) {
   try {
-    if (code) localStorage.setItem(ACCESS_KEY, code);
-    else localStorage.removeItem(ACCESS_KEY);
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_KEY);
   } catch {
-    /* storage unavailable: the code is simply not remembered */
+    /* storage unavailable: the session lasts until the page is closed */
   }
 }
 
 function headers(extra?: HeadersInit): Headers {
   const h = new Headers(extra);
-  const code = getAccessCode();
-  if (code) h.set("X-Access-Code", code);
+  const session = getSession();
+  if (session) h.set("Authorization", `Bearer ${session.token}`);
   return h;
 }
 
@@ -73,18 +86,19 @@ function json(method: string, body: unknown): RequestInit {
   return { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
 }
 
-/** ws(s):// URL for the voice stream. Browsers cannot set headers on a WebSocket, so the access code is a query param. */
+/** ws(s):// URL for the voice stream. Browsers cannot set headers on a WebSocket, so the session token is a query param. */
 export function streamUrl(streamPath: string): string {
   const base = API_BASE || window.location.origin;
   const url = new URL(streamPath, base);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  const code = getAccessCode();
-  if (code) url.searchParams.set("code", code);
+  const session = getSession();
+  if (session) url.searchParams.set("token", session.token);
   return url.toString();
 }
 
 export const api = {
   health: () => request<Health>("/api/health"),
+  signInWithGoogle: (credential: string) => request<Session>("/api/auth/google", json("POST", { credential })),
   services: () => request<Service[]>("/api/services"),
   staff: () => request<StaffMember[]>("/api/staff"),
   availability: (service: string, dateFrom: string, dateTo: string) =>

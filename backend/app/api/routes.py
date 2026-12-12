@@ -14,8 +14,9 @@ from app.agent.engine import CallClosed
 from app.agent.factory import get_engine
 from app.api.errors import ApiError
 from app.api.ratelimit import SlidingWindowLimiter
-from app.api.schemas import (BookingCreate, BookingOut, BookingUpdate, CallerTurn, HandoffRequest, HandoffUpdate,
-                             IncomingCall, SlotOut)
+from app.api.schemas import (BookingCreate, BookingOut, BookingUpdate, CallerTurn, GoogleSignIn, HandoffRequest,
+                             HandoffUpdate, IncomingCall, SlotOut)
+from app.auth import AuthError, issue_session, verify_google_credential
 from app.config import get_settings
 from app.db import get_db
 from app.models import (Booking, BookingStatus, Call, HandoffStatus, ModelCall, Service, SmsMessage,
@@ -68,7 +69,17 @@ def health(db: Session = Depends(get_db)):
     return {"status": "ok", "version": __version__, "database": "ok", "brain": settings.agent_brain,
             "model": settings.gemini_model if settings.agent_brain == "gemini" else None,
             "model_configured": settings.gemini_configured, "business": settings.business_name,
-            "timezone": settings.business_timezone}
+            "timezone": settings.business_timezone, "sign_in_required": bool(settings.google_client_id),
+            "google_client_id": settings.google_client_id}
+
+
+@router.post("/auth/google")
+def sign_in_with_google(body: GoogleSignIn):
+    try:
+        user = verify_google_credential(body.credential)
+    except AuthError as exc:
+        raise ApiError(401, "sign_in_failed", str(exc)) from exc
+    return {"token": issue_session(user), "user": user}
 
 
 @router.get("/services")

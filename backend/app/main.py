@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hmac
 import logging
 import time
 import uuid
@@ -15,11 +14,12 @@ from app import __version__
 from app.api import voice
 from app.api.errors import install_error_handlers
 from app.api.routes import router
+from app.auth import bearer_user
 from app.config import get_settings
 from app.logging_config import configure_logging
 
 log = logging.getLogger("app")
-OPEN_PATHS = {"/api/health", "/", "/docs", "/openapi.json"}
+OPEN_PATHS = {"/api/health", "/api/auth/google", "/", "/docs", "/openapi.json"}
 
 
 def create_app() -> FastAPI:
@@ -38,15 +38,15 @@ def create_app() -> FastAPI:
     async def request_context(request: Request, call_next):
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
         started = time.perf_counter()
-        code = settings.demo_access_code
-        if (code and request.method != "OPTIONS" and request.url.path.startswith("/api")
+        if (settings.google_client_id and request.method != "OPTIONS" and request.url.path.startswith("/api")
                 and request.url.path not in OPEN_PATHS):
-            supplied = request.headers.get("x-access-code", "")
-            if not hmac.compare_digest(supplied.encode(), code.encode()):
-                return JSONResponse({"error": {"code": "access_code_required",
-                                               "message": "Enter the demo access code to use this deployment.",
+            user = bearer_user(request.headers.get("authorization"))
+            if user is None:
+                return JSONResponse({"error": {"code": "sign_in_required",
+                                               "message": "Sign in with Google to use this deployment.",
                                                "details": None}}, status_code=401,
                                     headers={"X-Request-Id": request_id})
+            request.state.user = user
         response = await call_next(request)
         response.headers["X-Request-Id"] = request_id
         if request.url.path != "/api/health":
@@ -56,11 +56,11 @@ def create_app() -> FastAPI:
         return response
 
     # Added last so it is the OUTERMOST layer. Otherwise responses that request_context returns itself (the 401
-    # access-code gate) carry no Access-Control-Allow-Origin, and a cross-origin browser sees only a network error,
-    # so the access-code screen never appears. This bit the Expense Scanner in production.
+    # sign-in gate) carry no Access-Control-Allow-Origin, and a cross-origin browser sees only a network error,
+    # so the sign-in screen never appears. This bit the Expense Scanner in production.
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
                        allow_methods=["GET", "POST", "PATCH"],
-                       allow_headers=["Content-Type", "Idempotency-Key", "X-Access-Code", "X-Request-Id"],
+                       allow_headers=["Content-Type", "Idempotency-Key", "Authorization", "X-Request-Id"],
                        expose_headers=["X-Request-Id"], max_age=600)
 
     app.include_router(router)

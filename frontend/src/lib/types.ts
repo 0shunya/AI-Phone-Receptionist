@@ -11,6 +11,8 @@ export interface Health {
   model_configured: boolean;
   business: string;
   timezone: string;
+  sign_in_required: boolean;
+  google_client_id: string | null;
 }
 
 export interface Service { code: string; name: string; duration_min: number; price_minor: number }

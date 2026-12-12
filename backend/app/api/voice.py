@@ -19,7 +19,6 @@ Server -> client
 from __future__ import annotations
 
 import asyncio
-import hmac
 import logging
 import uuid
 
@@ -29,6 +28,7 @@ from sqlalchemy import select, update
 from app.agent.engine import CallClosed
 from app.agent.factory import get_engine
 from app.api.routes import turn_limiter
+from app.auth import read_session
 from app.config import get_settings
 from app.db import session_scope
 from app.models import Call, Speaker, Turn
@@ -71,16 +71,16 @@ async def _refuse(ws: WebSocket, code: int, reason: str) -> None:
 
 
 @router.websocket("/voice/stream")
-async def voice_stream(ws: WebSocket, call_id: str, code: str | None = None):
+async def voice_stream(ws: WebSocket, call_id: str, token: str | None = None):
     # CORS does not apply to WebSockets, so a browser on any site could open this socket. Refuse foreign origins
-    # (non-browser clients send no Origin and are still gated by the access code below).
+    # (non-browser clients send no Origin and are still gated by the sign-in token below).
     origin = (ws.headers.get("origin") or "").rstrip("/")
     if origin and origin not in get_settings().cors_origins:
         await _refuse(ws, 4403, "origin not allowed")
         return
-    expected = get_settings().demo_access_code
-    if expected and not hmac.compare_digest((code or "").encode(), expected.encode()):
-        await _refuse(ws, 4401, "access code required")
+    # Browsers cannot set headers on a WebSocket, so the session token comes as a query parameter.
+    if get_settings().google_client_id and read_session(token or "") is None:
+        await _refuse(ws, 4401, "sign-in required")
         return
     try:
         cid = uuid.UUID(call_id)
